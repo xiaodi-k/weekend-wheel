@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>周末玩什么 · 转盘</title>
+  <style>
+    :root{ --size: 320px; }
+    body{
+      margin:0;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+      background:#f6f7fb;
+      display:flex;
+      min-height:100vh;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      color:#111;
+    }
+    .wrap{ width:min(520px,100%); text-align:center; }
+    .stage{
+      position:relative;
+      width:var(--size);
+      height:var(--size);
+      margin:0 auto;
+    }
+    canvas{
+      width:100%;
+      height:100%;
+      border-radius:50%;
+      box-shadow:0 10px 30px rgba(0,0,0,.10);
+      background:#fff;
+    }
+    .pointer{
+      position:absolute;
+      top:-10px;
+      left:50%;
+      transform:translateX(-50%);
+      width:0;height:0;
+      border-left:14px solid transparent;
+      border-right:14px solid transparent;
+      border-bottom:26px solid #111;
+      filter:drop-shadow(0 6px 6px rgba(0,0,0,.12));
+      z-index:5;
+    }
+    .pointer::after{
+      content:"";
+      position:absolute;
+      top:22px;
+      left:-7px;
+      width:14px;height:14px;
+      border-radius:50%;
+      background:#111;
+    }
+
+    /* 结果：放在转盘下方 */
+    .result-inline{
+      margin: 14px auto 10px;
+      text-align: center;
+      font-size: 28px;
+      font-weight: 900;
+      color: #d60000;
+      min-height: 1.4em; /* 防止跳动 */
+    }
+
+    .btns{
+      display:flex;
+      gap:10px;
+      justify-content:center;
+      flex-wrap:wrap;
+      margin-top: 6px;
+    }
+    button{
+      appearance:none;
+      border:0;
+      padding:12px 16px;
+      border-radius:12px;
+      font-size:16px;
+      font-weight:800;
+      cursor:pointer;
+      box-shadow:0 10px 18px rgba(0,0,0,.08);
+      transition:transform .05s ease, background .15s ease, color .15s ease, border-color .15s ease;
+      user-select:none;
+      -webkit-tap-highlight-color:transparent;
+    }
+    button:active{ transform:scale(.98); }
+    .primary{ background:#111; color:#fff; }
+    .ghost{ background:#fff; color:#111; border:1px solid rgba(0,0,0,.10); }
+    .ghost.active{ background:#0b2a4a; color:#fff; border-color:#111; }
+
+    @media (max-width:420px){
+      :root{ --size:300px; }
+      .result-inline{ font-size:26px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="stage">
+      <div class="pointer" aria-hidden="true"></div>
+      <canvas id="wheel" width="520" height="520"></canvas>
+    </div>
+
+    <!-- 结果放在转盘下方 -->
+    <div id="resultInline" class="result-inline"></div>
+
+    <div class="btns">
+      <button class="primary" id="spinBtn">开始转！</button>
+      <button class="ghost" id="lazyBtn">不睡懒觉</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // =========================
+  // ① 不睡懒觉：在这里编辑项目
+  // =========================
+  const optionsActive = [
+    "爬山/徒步",
+    "博物馆",
+    "野生动物园",
+    "一起做饭！",
+    "逛展",
+    "桌游/密室",
+    "去郊区逛逛",
+    "运动：羽毛球"
+  ];
+
+  // =========================
+  // ② 睡懒觉：在这里编辑项目
+  // =========================
+  const optionsLazy = [
+    "博物馆/展览",
+    "电影",
+    "逛公园",
+    "寺庙祈福",
+    "附近商场随便逛",
+    "晚上逛新天地",
+    "打游戏/看剧",
+    "咖啡馆+散步"
+  ];
+
+  let lazyMode = false;
+
+  function getOptions(){
+    return lazyMode ? optionsLazy : optionsActive;
+  }
+
+  // ====== 结果输出（转盘下方红字）======
+  const resultInline = document.getElementById("resultInline");
+  function showResult(text){
+    resultInline.textContent = text;
+  }
+
+  // ====== 转盘绘制 ======
+  const canvas = document.getElementById("wheel");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2;
+  const radius = Math.min(W,H)/2 - 18;
+
+  let angle = 0;
+  let spinning = false;
+  let targetAngle = 0;
+  let startAngle = 0;
+  let startTime = 0;
+  let duration = 0;
+
+  const pointerAngle = -Math.PI/2;
+  const palette = [
+    "#FFE3E1","#FFF2CC","#DFF7E3","#DDEBFF","#F1D9FF",
+    "#E9F6FF","#FFE8C7","#E6E6FF","#E0FFF6","#FFF0F6"
+  ];
+
+  function drawWheel() {
+    const options = getOptions();
+    ctx.clearRect(0,0,W,H);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius+8,0,Math.PI*2);
+    ctx.fillStyle="#fff";
+    ctx.shadowColor="rgba(0,0,0,.08)";
+    ctx.shadowBlur=10;
+    ctx.shadowOffsetY=6;
+    ctx.fill();
+    ctx.restore();
+
+    const n = options.length;
+    const slice = (Math.PI*2)/n;
+
+    for(let i=0;i<n;i++){
+      const a0 = angle + i*slice;
+      const a1 = a0 + slice;
+
+      ctx.beginPath();
+      ctx.moveTo(cx,cy);
+      ctx.arc(cx,cy,radius,a0,a1);
+      ctx.closePath();
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.fill();
+
+      ctx.strokeStyle="rgba(0,0,0,.08)";
+      ctx.lineWidth=2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate(a0 + slice/2);
+      ctx.textAlign="right";
+      ctx.fillStyle="#111";
+      ctx.font="500 18px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto";
+      ctx.fillText(options[i], radius - 22, 9);
+      ctx.restore();
+    }
+
+    // 中心盖（纯黑圆）
+    ctx.save();
+    ctx.shadowColor="rgba(0,0,0,.12)";
+    ctx.shadowBlur=12;
+    ctx.shadowOffsetY=6;
+    ctx.beginPath();
+    ctx.arc(cx,cy,48,0,Math.PI*2);
+    ctx.fillStyle="#111";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function easeOutCubic(t){
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function getPickedIndex(finalAngle){
+    const options = getOptions();
+    const n = options.length;
+    const slice = (Math.PI*2)/n;
+    let a = pointerAngle - finalAngle;
+    a = (a % (Math.PI*2) + Math.PI*2) % (Math.PI*2);
+    return Math.floor(a / slice);
+  }
+
+  function spin(){
+    if(spinning) return;
+
+    const options = getOptions();
+    const n = options.length;
+    if(n < 2) return;
+
+    spinning = true;
+
+    const targetIndex = Math.floor(Math.random()*n);
+    const slice = (Math.PI*2)/n;
+    const targetCenter = targetIndex*slice + slice/2;
+
+    const baseFinal = pointerAngle - targetCenter;
+    const extraTurns = 4 + Math.floor(Math.random()*3); // 4~6圈
+    const jitter = (Math.random() - 0.5) * (slice * 0.15);
+
+    targetAngle = baseFinal + extraTurns*(Math.PI*2) + jitter;
+
+    startAngle = angle;
+    startTime = performance.now();
+    duration = 2400 + Math.random()*700;
+
+    requestAnimationFrame(tick);
+  }
+
+  function tick(now){
+    const t = Math.min(1, (now - startTime)/duration);
+    angle = startAngle + (targetAngle - startAngle) * easeOutCubic(t);
+    drawWheel();
+
+    if(t < 1){
+      requestAnimationFrame(tick);
+    }else{
+      spinning = false;
+      angle = ((angle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+      drawWheel();
+      const idx = getPickedIndex(angle);
+      showResult(getOptions()[idx]);
+    }
+  }
+
+  // ====== 交互 ======
+  const spinBtn = document.getElementById("spinBtn");
+  const lazyBtn = document.getElementById("lazyBtn");
+
+  spinBtn.addEventListener("click", spin);
+
+  lazyBtn.addEventListener("click", () => {
+  if(spinning) return;
+
+  lazyMode = !lazyMode;
+
+  // 高亮状态
+  lazyBtn.classList.toggle("active", lazyMode);
+
+  // 按钮文字切换
+  lazyBtn.textContent = lazyMode ? "要睡懒觉！" : "不睡懒觉";
+
+  angle = 0;
+  drawWheel();
+  resultInline.textContent = "";
+});
+
+  // 初始化
+  drawWheel();
+})();
+</script>
+</body>
