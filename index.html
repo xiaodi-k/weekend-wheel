@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>周末玩什么 · 转盘</title>
+  <title>周末玩什么!</title>
   <style>
     :root{ --size: 320px; }
     body{
@@ -30,6 +30,12 @@
       border-radius:50%;
       box-shadow:0 10px 30px rgba(0,0,0,.10);
       background:#fff;
+    }
+    .page-title{
+      margin-bottom: 12px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
     }
     .pointer{
       position:absolute;
@@ -97,6 +103,7 @@
 
 <body>
   <div class="wrap">
+    <h1 class="page-title">周末玩什么!</h1>
     <div class="stage">
       <div class="pointer" aria-hidden="true"></div>
       <canvas id="wheel" width="520" height="520"></canvas>
